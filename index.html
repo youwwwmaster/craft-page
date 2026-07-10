@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no">
+<title>Крафт-трекер</title>
+<style>
+  :root{
+    --bg:#0f1115; --panel:#171a21; --panel2:#1e222b; --border:#2a2f3a;
+    --text:#e8e9ec; --dim:#8b91a0; --accent:#5b9dff; --good:#3ecf7e; --bad:#ff5b6a; --warn:#ffb84d;
+  }
+  *{box-sizing:border-box;}
+  html{touch-action:manipulation;}
+  body{
+    margin:0; background:var(--bg); color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;
+    padding-bottom:60px;
+    touch-action:manipulation;
+  }
+  input, textarea, select, button{
+    font-size:16px; /* iOS: меньше 16px триггерит авто-зум при фокусе */
+    touch-action:manipulation;
+  }
+  header{
+    position:sticky; top:0; z-index:10; background:var(--bg);
+    padding:16px 16px 8px; border-bottom:1px solid var(--border);
+  }
+  h1{font-size:20px; margin:0 0 10px;}
+  .tabs{display:flex; gap:8px; margin-bottom:10px;}
+  .tab{
+    flex:1; text-align:center; padding:10px; border-radius:10px; background:var(--panel);
+    border:1px solid var(--border); cursor:pointer; font-size:14px; font-weight:600; color:var(--dim);
+  }
+  .tab.active{background:var(--accent); color:#fff; border-color:var(--accent);}
+  .searchbar{
+    width:100%; padding:10px 12px; border-radius:10px; border:1px solid var(--border);
+    background:var(--panel); color:var(--text); font-size:16px; margin-bottom:8px;
+  }
+  .toolbar{display:flex; gap:8px; margin-bottom:4px;}
+  .toolbar button{
+    flex:1; padding:8px; border-radius:8px; border:1px solid var(--border);
+    background:var(--panel2); color:var(--dim); font-size:12px;
+  }
+  main{padding:12px 16px;}
+  .section-title{
+    font-size:13px; text-transform:uppercase; letter-spacing:.05em; color:var(--dim);
+    margin:18px 0 8px;
+  }
+  .res-row{
+    display:flex; align-items:center; gap:10px; background:var(--panel);
+    border:1px solid var(--border); border-radius:12px; padding:10px 12px; margin-bottom:8px;
+  }
+  .res-row.done{opacity:.4;}
+  .res-name{flex:1; min-width:0;}
+  .res-name .n{font-size:14px; font-weight:600; overflow-wrap:anywhere;}
+  .res-name .used-in{font-size:11px; color:var(--dim); margin-top:2px;}
+  .res-qty{display:flex; align-items:center; gap:6px; white-space:nowrap;}
+  .res-qty button{
+    width:30px; height:30px; border-radius:8px; border:1px solid var(--border);
+    background:var(--panel2); color:var(--text); font-size:16px; line-height:1;
+  }
+  .res-qty button:active{background:var(--accent);}
+  .res-qty .count{
+    min-width:64px; text-align:center; font-variant-numeric:tabular-nums; font-size:14px;
+  }
+  .res-qty .count b{color:var(--good); font-size:16px;}
+  .res-qty .count .of{color:var(--dim);}
+  .progress-bar{height:4px; background:var(--panel2); border-radius:2px; margin-top:6px; overflow:hidden;}
+  .progress-bar div{height:100%; background:var(--good);}
+  .item-card{
+    background:var(--panel); border:1px solid var(--border); border-radius:14px;
+    margin-bottom:12px; overflow:hidden;
+  }
+  .item-head{
+    padding:12px 14px; display:flex; justify-content:space-between; align-items:center; cursor:pointer;
+  }
+  .item-head .title{font-size:15px; font-weight:700;}
+  .item-head .sub{font-size:12px; color:var(--dim); margin-top:2px;}
+  .item-head .badge{
+    font-size:11px; padding:3px 8px; border-radius:20px; background:var(--panel2); color:var(--dim);
+  }
+  .item-head .badge.ready{background:rgba(62,207,126,.15); color:var(--good);}
+  .item-body{padding:0 14px 14px; display:none;}
+  .item-body.open{display:block;}
+  .ires-row{
+    display:flex; justify-content:space-between; align-items:center; padding:6px 0;
+    border-bottom:1px solid var(--border); font-size:13px;
+  }
+  .ires-row:last-child{border-bottom:none;}
+  .ires-row .have{color:var(--good);}
+  .ires-row .missing{color:var(--bad);}
+  .ires-row .full{color:var(--dim);}
+  .ires-name{flex:1; overflow-wrap:anywhere; padding-right:8px;}
+  .empty{color:var(--dim); text-align:center; padding:30px; font-size:14px;}
+  .stats{
+    display:flex; gap:8px; margin-bottom:14px;
+  }
+  .stat{
+    flex:1; background:var(--panel); border:1px solid var(--border); border-radius:12px;
+    padding:10px; text-align:center;
+  }
+  .stat .v{font-size:18px; font-weight:700;}
+  .stat .l{font-size:11px; color:var(--dim); margin-top:2px;}
+  .reset-link{
+    display:block; text-align:center; color:var(--bad); font-size:12px; margin:24px 0 8px; opacity:.6;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🛠 Крафт-трекер</h1>
+  <div class="tabs">
+    <div class="tab active" data-tab="resources">Ресурсы</div>
+    <div class="tab" data-tab="items">Предметы</div>
+  </div>
+  <input class="searchbar" id="search" placeholder="Поиск ресурса...">
+  <div class="toolbar" id="toolbar-resources">
+    <button id="hideDone">Скрыть собранные</button>
+    <button id="sortMissing">Сначала недостающие</button>
+  </div>
+</header>
+
+<main>
+  <div id="view-resources">
+    <div class="stats" id="resStats"></div>
+    <div id="resList"></div>
+  </div>
+  <div id="view-items" style="display:none;">
+    <div id="itemsList"></div>
+  </div>
+  <a class="reset-link" id="resetAll">Сбросить весь прогресс</a>
+</main>
+
+<script>
+const ITEMS = [{"name": "Fireworks Launcher", "resources": [{"name": "Pure Aluminum", "qty": 16}, {"name": "Mineral Oil", "qty": 30}, {"name": "D.O.D. ARMS Red Metal", "qty": 22}, {"name": "War Ensemble Black Metal", "qty": 5}, {"name": "Aluminum Alloy 7075", "qty": 47}, {"name": "D.O.D. ARMS Purple Metal", "qty": 40}, {"name": "Beryllium Copper", "qty": 3}, {"name": "Chrome-Moly", "qty": 24}, {"name": "Orichalcum", "qty": 8}, {"name": "D.O.D. ARMS Orange Metal", "qty": 24}, {"name": "D.O.D. ARMS Platinum Metal", "qty": 8}]}, {"name": "FFWF-285 Flamethrower E TDM", "resources": [{"name": "Chrome-Moly", "qty": 24}, {"name": "Orichalcum", "qty": 8}, {"name": "War Ensemble Purple Metal", "qty": 30}, {"name": "War Ensemble Orange Metal", "qty": 24}, {"name": "War Ensemble Platinum Metal", "qty": 8}]}, {"name": "KAMAS-SP Assault Rifle E", "resources": [{"name": "Aluminum Alloy 9050", "qty": 24}, {"name": "Lignum Vitae", "qty": 8}, {"name": "War Ensemble Purple Metal", "qty": 30}, {"name": "War Ensemble Orange Metal", "qty": 24}, {"name": "War Ensemble Platinum Metal", "qty": 8}]}, {"name": "Tornado Shuriken S", "resources": [{"name": "Chrome-Moly", "qty": 24}, {"name": "Aluminum Alloy 9051", "qty": 8}, {"name": "Candle Wolf Purple Metal", "qty": 48}, {"name": "Candle Wolf Orange Metal", "qty": 24}, {"name": "Candle Wolf Platinum Metal", "qty": 8}, {"name": "Special Steel", "qty": 10}, {"name": "Oxygen-free Copper", "qty": 15}, {"name": "Bone Metal", "qty": 5}]}, {"name": "Bowling Crusher A", "resources": [{"name": "Tiger Grease", "qty": 24}, {"name": "Polyarylate Fiber", "qty": 8}, {"name": "M.I.L.K. Purple Metal", "qty": 40}, {"name": "M.I.L.K. Orange Metal", "qty": 24}, {"name": "M.I.L.K. Platinum Metal", "qty": 8}, {"name": "Chemo-synthesized Oil", "qty": 34}, {"name": "M.I.L.K. Red Metal", "qty": 20}, {"name": "Reversal Metal", "qty": 21}, {"name": "Mineral Oil", "qty": 55}, {"name": "Copper Wire Mountain", "qty": 10}, {"name": "M.I.L.K. Black Metal", "qty": 10}, {"name": "Pure Copper", "qty": 13}, {"name": "Candle Wolf Green Metal", "qty": 11}]}, {"name": "Alien Roadster Head", "resources": [{"name": "D.O.D. ARMS Red Metal", "qty": 44}, {"name": "D.O.D. ARMS Orange Metal", "qty": 18}, {"name": "D.O.D. ARMS Platinum Metal", "qty": 6}, {"name": "Black Coal", "qty": 18}, {"name": "Aluminum Alloy 9051", "qty": 3}, {"name": "Beryllium Copper", "qty": 3}, {"name": "Aluminum Alloy 9048", "qty": 5}, {"name": "Chemo-synthesized Oil", "qty": 20}, {"name": "D.O.D. ARMS Purple Metal", "qty": 6}, {"name": "Steel", "qty": 10}, {"name": "Pure Aluminum", "qty": 20}, {"name": "Mineral Oil", "qty": 20}, {"name": "M.I.L.K. Black Metal", "qty": 11}, {"name": "Mass of Iron Bolts", "qty": 13}, {"name": "Aluminum Engine Part", "qty": 5}, {"name": "Crude Oil", "qty": 13}, {"name": "D.O.D. ARMS Black Metal", "qty": 5}]}, {"name": "Alien Roadster Body", "resources": [{"name": "D.O.D. ARMS Purple Metal", "qty": 26}, {"name": "D.O.D. ARMS Orange Metal", "qty": 18}, {"name": "D.O.D. ARMS Platinum Metal", "qty": 8}, {"name": "Aluminum Alloy 9050", "qty": 18}, {"name": "Orichalcum", "qty": 8}, {"name": "Cotton", "qty": 10}, {"name": "Aluminum Alloy 9048", "qty": 11}, {"name": "Mass of Iron Bolts", "qty": 5}, {"name": "Reversal Metal", "qty": 5}, {"name": "Chemo-synthesized Oil", "qty": 13}, {"name": "Hemp", "qty": 35}, {"name": "D.O.D. ARMS Red Metal", "qty": 27}, {"name": "Bullet Metal", "qty": 16}, {"name": "Crude Oil", "qty": 8}, {"name": "D.O.D. ARMS Black Metal", "qty": 5}, {"name": "Scratch Metal", "qty": 5}, {"name": "Mineral Oil", "qty": 5}]}, {"name": "Alien Roadster Pants", "resources": [{"name": "Snake Wood", "qty": 15}, {"name": "D.O.D. ARMS Orange Metal", "qty": 18}, {"name": "D.O.D. ARMS Platinum Metal", "qty": 6}, {"name": "Corinthian Bronze", "qty": 18}, {"name": "Tamahagane", "qty": 8}, {"name": "Cotton", "qty": 10}, {"name": "Silk", "qty": 10}, {"name": "Ultra-pure Iron", "qty": 5}, {"name": "Chemo-synthesized Oil", "qty": 10}, {"name": "D.O.D. ARMS Purple Metal", "qty": 8}, {"name": "Steel", "qty": 20}, {"name": "Hemp", "qty": 25}, {"name": "D.O.D. ARMS Red Metal", "qty": 29}, {"name": "D.O.D. ARMS Black Metal", "qty": 14}, {"name": "Mass of Iron Bolts", "qty": 13}, {"name": "Bullet Metal", "qty": 5}, {"name": "Scratch Metal", "qty": 10}]}, {"name": "Assault Master Head E", "resources": [{"name": "War Ensemble Red Metal", "qty": 15}, {"name": "War Ensemble Orange Metal", "qty": 18}, {"name": "War Ensemble Platinum Metal", "qty": 6}, {"name": "Corinthian Bronze", "qty": 18}, {"name": "Tamahagane", "qty": 3}]}, {"name": "Assault Master Body E", "resources": [{"name": "War Ensemble Purple Metal", "qty": 15}, {"name": "War Ensemble Orange Metal", "qty": 18}, {"name": "War Ensemble Platinum Metal", "qty": 8}, {"name": "Chrome-Moly", "qty": 18}, {"name": "Fatback", "qty": 8}]}, {"name": "Assault Master Pants", "resources": [{"name": "Beryllium Copper", "qty": 15}, {"name": "War Ensemble Orange Metal", "qty": 18}, {"name": "War Ensemble Platinum Metal", "qty": 6}, {"name": "Tiger Grease", "qty": 18}, {"name": "Polyarylate Fiber", "qty": 8}]}, {"name": "Arahabaki Helmet S", "resources": [{"name": "Candle Wolf Red Metal", "qty": 15}, {"name": "Candle Wolf Orange Metal", "qty": 18}, {"name": "Candle Wolf Platinum Metal", "qty": 6}, {"name": "Aramid Fiber", "qty": 18}, {"name": "Lignum Vitae", "qty": 3}]}, {"name": "Arahabaki Armor S", "resources": [{"name": "Ultra-pure Iron", "qty": 25}, {"name": "Wool", "qty": 10}, {"name": "Hovering Metal", "qty": 10}, {"name": "Reversal Metal", "qty": 10}, {"name": "Candle Wolf Purple Metal", "qty": 6}]}, {"name": "Arahabaki Leggings S", "resources": [{"name": "Biofuel", "qty": 15}, {"name": "Candle Wolf Orange Metal", "qty": 18}, {"name": "Candle Wolf Platinum Metal", "qty": 6}, {"name": "Aluminum Alloy 9050", "qty": 18}, {"name": "Orichalcum", "qty": 8}]}, {"name": "Execution Rider Head A", "resources": [{"name": "M.I.L.K. Red Metal", "qty": 39}, {"name": "M.I.L.K. Orange Metal", "qty": 18}, {"name": "M.I.L.K. Platinum Metal", "qty": 6}, {"name": "M.I.L.K. Green Metal", "qty": 19}, {"name": "Black Coal", "qty": 18}, {"name": "Aluminum Alloy 9051", "qty": 3}, {"name": "Chemo-synthesized Oil", "qty": 20}, {"name": "Biofuel", "qty": 6}, {"name": "Golden Skillshroom", "qty": 6}, {"name": "Mineral Oil", "qty": 20}, {"name": "Bullet Metal", "qty": 13}]}, {"name": "Execution Rider Body", "resources": [{"name": "M.I.L.K. Purple Metal", "qty": 21}, {"name": "M.I.L.K. Orange Metal", "qty": 18}, {"name": "M.I.L.K. Platinum Metal", "qty": 8}, {"name": "M.I.L.K. Red Metal", "qty": 27}, {"name": "M.I.L.K. Green Metal", "qty": 18}, {"name": "Aluminum Alloy 9050", "qty": 18}, {"name": "Orichalcum", "qty": 8}, {"name": "Mineral Oil", "qty": 36}, {"name": "Scratch Metal", "qty": 29}, {"name": "Chemo-synthesized Oil", "qty": 25}, {"name": "Biofuel", "qty": 6}, {"name": "Leather", "qty": 16}]}, {"name": "Execution Rider Pants A", "resources": [{"name": "Snake Wood", "qty": 15}, {"name": "M.I.L.K. Orange Metal", "qty": 18}, {"name": "M.I.L.K. Platinum Metal", "qty": 6}, {"name": "M.I.L.K. Blue Metal", "qty": 10}, {"name": "M.I.L.K. Purple Metal", "qty": 6}, {"name": "M.I.L.K. Red Metal", "qty": 16}, {"name": "M.I.L.K. Black Metal", "qty": 5}, {"name": "Corinthian Bronze", "qty": 18}, {"name": "Tamahagane", "qty": 8}, {"name": "Aluminum Alloy 7075", "qty": 25}, {"name": "Leather", "qty": 30}, {"name": "Pure Aluminum", "qty": 10}]}];
+
+// Build aggregated resource totals
+const totals = {}; // name -> {need, usedIn:[{item,qty}]}
+for(const item of ITEMS){
+  for(const r of item.resources){
+    if(!totals[r.name]) totals[r.name] = {need:0, usedIn:[]};
+    totals[r.name].need += r.qty;
+    totals[r.name].usedIn.push({item:item.name, qty:r.qty});
+  }
+}
+const resourceNames = Object.keys(totals).sort((a,b)=>a.localeCompare(b));
+
+// State: found counts per resource
+let state = {};
+let hideDone = false;
+let sortMissing = false;
+let activeTab = 'resources';
+let expandedItems = {};
+
+const STORAGE_KEY = 'craft-tracker-state-v1';
+
+function loadState(){
+  try{
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if(raw) state = JSON.parse(raw);
+  }catch(e){
+    state = {};
+  }
+  for(const name of resourceNames){
+    if(!(name in state)) state[name] = 0;
+  }
+  render();
+}
+
+let saveTimer = null;
+function saveState(){
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(()=>{
+    try{
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }catch(e){ console.error('save failed', e); }
+  }, 150);
+}
+
+function setQty(name, val){
+  const max = totals[name].need;
+  val = Math.max(0, Math.min(max, val));
+  state[name] = val;
+  saveState();
+  render();
+}
+
+function renderStats(){
+  const total = resourceNames.length;
+  const done = resourceNames.filter(n => state[n] >= totals[n].need).length;
+  const totalUnits = resourceNames.reduce((s,n)=>s+totals[n].need,0);
+  const haveUnits = resourceNames.reduce((s,n)=>s+Math.min(state[n],totals[n].need),0);
+  document.getElementById('resStats').innerHTML = `
+    <div class="stat"><div class="v">${done}/${total}</div><div class="l">ресурсов собрано</div></div>
+    <div class="stat"><div class="v">${haveUnits}/${totalUnits}</div><div class="l">единиц всего</div></div>
+  `;
+}
+
+function renderResources(){
+  renderStats();
+  const q = document.getElementById('search').value.trim().toLowerCase();
+  let names = resourceNames.filter(n => n.toLowerCase().includes(q));
+  if(hideDone) names = names.filter(n => state[n] < totals[n].need);
+  if(sortMissing){
+    names.sort((a,b)=> (totals[a].need - state[a]) < (totals[b].need - state[b]) ? 1 : -1);
+  }
+  const list = document.getElementById('resList');
+  if(names.length === 0){
+    list.innerHTML = '<div class="empty">Ничего не найдено 🎉</div>';
+    return;
+  }
+  list.innerHTML = names.map(name => {
+    const t = totals[name];
+    const have = state[name];
+    const done = have >= t.need;
+    const pct = Math.min(100, Math.round(have / t.need * 100));
+    const usedInStr = t.usedIn.map(u => `${u.item} (${u.qty})`).join(', ');
+    return `
+    <div class="res-row ${done?'done':''}">
+      <div class="res-name">
+        <div class="n">${escapeHtml(name)}</div>
+        <div class="used-in">исп. в: ${escapeHtml(usedInStr)}</div>
+        <div class="progress-bar"><div style="width:${pct}%"></div></div>
+      </div>
+      <div class="res-qty">
+        <button data-act="dec10" data-name="${escapeAttr(name)}">-10</button>
+        <button data-act="dec" data-name="${escapeAttr(name)}">-1</button>
+        <div class="count"><b>${have}</b><span class="of"> / ${t.need}</span></div>
+        <button data-act="inc" data-name="${escapeAttr(name)}">+1</button>
+        <button data-act="inc10" data-name="${escapeAttr(name)}">+10</button>
+        <button data-act="full" data-name="${escapeAttr(name)}">✓</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function renderItems(){
+  const q = document.getElementById('search').value.trim().toLowerCase();
+  const filtered = ITEMS.filter(it => it.name.toLowerCase().includes(q) ||
+    it.resources.some(r => r.name.toLowerCase().includes(q)));
+  const list = document.getElementById('itemsList');
+  if(filtered.length === 0){
+    list.innerHTML = '<div class="empty">Ничего не найдено</div>';
+    return;
+  }
+  list.innerHTML = filtered.map(item => {
+    const missing = item.resources.filter(r => state[r.name] < r.qty);
+    const ready = missing.length === 0;
+    const open = !!expandedItems[item.name];
+    const rows = item.resources.map(r => {
+      const have = state[r.name];
+      const cls = have >= r.qty ? 'full' : (have > 0 ? 'have' : 'missing');
+      return `<div class="ires-row">
+        <div class="ires-name">${escapeHtml(r.name)}</div>
+        <div class="${cls}">${have} / ${r.qty}</div>
+      </div>`;
+    }).join('');
+    return `
+    <div class="item-card">
+      <div class="item-head" data-toggle="${escapeAttr(item.name)}">
+        <div>
+          <div class="title">${escapeHtml(item.name)}</div>
+          <div class="sub">${item.resources.length} ресурсов ${ready ? '' : '· не хватает: ' + missing.length}</div>
+        </div>
+        <div class="badge ${ready?'ready':''}">${ready ? 'Готово' : missing.length + ' нет'}</div>
+      </div>
+      <div class="item-body ${open?'open':''}">${rows}</div>
+    </div>`;
+  }).join('');
+}
+
+function render(){
+  if(activeTab === 'resources'){ renderResources(); }
+  else { renderItems(); }
+}
+
+function escapeHtml(s){
+  return s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function escapeAttr(s){ return escapeHtml(s).replace(/`/g,'&#96;'); }
+
+document.addEventListener('click', (e)=>{
+  const btn = e.target.closest('button[data-act]');
+  if(btn){
+    const name = btn.dataset.name;
+    const act = btn.dataset.act;
+    const cur = state[name] || 0;
+    const max = totals[name].need;
+    if(act==='inc') setQty(name, cur+1);
+    else if(act==='dec') setQty(name, cur-1);
+    else if(act==='inc10') setQty(name, cur+10);
+    else if(act==='dec10') setQty(name, cur-10);
+    else if(act==='full') setQty(name, max);
+    return;
+  }
+  const head = e.target.closest('[data-toggle]');
+  if(head){
+    const key = head.dataset.toggle;
+    expandedItems[key] = !expandedItems[key];
+    renderItems();
+    return;
+  }
+  const tab = e.target.closest('.tab');
+  if(tab){
+    activeTab = tab.dataset.tab;
+    document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active', t===tab));
+    document.getElementById('view-resources').style.display = activeTab==='resources' ? '' : 'none';
+    document.getElementById('view-items').style.display = activeTab==='items' ? '' : 'none';
+    document.getElementById('toolbar-resources').style.display = activeTab==='resources' ? '' : 'none';
+    render();
+    return;
+  }
+});
+
+document.getElementById('search').addEventListener('input', render);
+document.getElementById('hideDone').addEventListener('click', (e)=>{
+  hideDone = !hideDone;
+  e.target.style.color = hideDone ? 'var(--accent)' : 'var(--dim)';
+  render();
+});
+document.getElementById('sortMissing').addEventListener('click', (e)=>{
+  sortMissing = !sortMissing;
+  e.target.style.color = sortMissing ? 'var(--accent)' : 'var(--dim)';
+  render();
+});
+document.getElementById('resetAll').addEventListener('click', ()=>{
+  if(!confirm('Сбросить весь собранный прогресс?')) return;
+  for(const n of resourceNames) state[n] = 0;
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  render();
+});
+
+loadState();
+</script>
+</body>
+</html>
